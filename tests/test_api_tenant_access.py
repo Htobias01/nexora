@@ -70,6 +70,38 @@ def test_register_catalog_and_order_are_scoped_to_membership(client: TestClient)
     assert order["subtotal"] == "15.00"
     assert order["total"] == "18.00"
 
+    conversation_response = client.post(
+        f"/tenants/{tenant_id}/conversations",
+        headers=headers,
+        json={"channel": "simulator", "consumer_ref": "sim-customer-1"},
+    )
+    assert conversation_response.status_code == 201
+    conversation_id = conversation_response.json()["id"]
+    message_response = client.post(
+        f"/tenants/{tenant_id}/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"body": "Quero um café", "provider_message_id": "sim-event-1"},
+    )
+    assert message_response.status_code == 201
+    cart_response = client.post(
+        f"/tenants/{tenant_id}/conversations/{conversation_id}/cart",
+        headers=headers,
+        json={
+            "operation_key": "sim-cart-1",
+            "action": "add",
+            "product_id": product["id"],
+            "quantity": 1,
+        },
+    )
+    assert cart_response.status_code == 200
+    assert cart_response.json()["subtotal"] == "7.50"
+    conversation_details = client.get(
+        f"/tenants/{tenant_id}/conversations/{conversation_id}", headers=headers
+    )
+    assert conversation_details.status_code == 200
+    assert conversation_details.json()["messages"][0]["body"] == "Quero um café"
+    assert conversation_details.json()["cart"]["items"][0]["quantity"] == 1
+
     other_registration = client.post(
         "/auth/register",
         json={
@@ -88,6 +120,10 @@ def test_register_catalog_and_order_are_scoped_to_membership(client: TestClient)
         f"/tenants/{other_tenant_id}/orders/{order['id']}", headers=headers
     )
     assert missing_order.status_code == 404
+    hidden_conversation = client.get(
+        f"/tenants/{other_tenant_id}/conversations/{conversation_id}", headers=headers
+    )
+    assert hidden_conversation.status_code == 404
 
 
 def test_commercial_routes_require_authentication(client: TestClient) -> None:

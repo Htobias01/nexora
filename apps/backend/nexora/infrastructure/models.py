@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import ClassVar
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -184,3 +186,139 @@ class OrderLineRecord(Base):
     quantity: Mapped[int] = mapped_column(nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     order: Mapped[OrderRecord] = relationship(back_populates="lines")
+
+
+class ConversationSession(Base):
+    __tablename__ = "conversation_sessions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_conversation_tenant_id"),
+        UniqueConstraint(
+            "tenant_id", "channel", "consumer_ref", name="uq_conversation_consumer"
+        ),
+        CheckConstraint("version >= 1", name="ck_conversation_version_positive"),
+        CheckConstraint("status IN ('active', 'closed')", name="ck_conversation_status"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel: Mapped[str] = mapped_column(String(32), nullable=False)
+    consumer_ref: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    state: Mapped[str] = mapped_column(String(64), default="greeting", nullable=False)
+    human_mode: Mapped[bool] = mapped_column(default=False, nullable=False)
+    context: Mapped[dict[str, object]] = mapped_column(JSON, default=dict, nullable=False)
+    version: Mapped[int] = mapped_column(default=1, nullable=False)
+    __mapper_args__: ClassVar[dict[str, object]] = {
+        "version_id_col": version,
+        "version_id_generator": lambda current: (current or 0) + 1,
+    }
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    tenant: Mapped[Tenant] = relationship()
+    messages: Mapped[list[ConversationMessage]] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan"
+    )
+    cart: Mapped[Cart | None] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class ConversationMessage(Base):
+    __tablename__ = "conversation_messages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "session_id"],
+            ["conversation_sessions.tenant_id", "conversation_sessions.id"],
+            ondelete="CASCADE",
+            name="fk_messages_tenant_session",
+        ),
+        UniqueConstraint("tenant_id", "provider_message_id", name="uq_message_provider_id"),
+        CheckConstraint("direction IN ('inbound', 'outbound', 'system')", name="ck_message_direction"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    session_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False)
+    body: Mapped[str] = mapped_column(String(4096), nullable=False)
+    provider_message_id: Mapped[str | None] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    conversation: Mapped[ConversationSession] = relationship(back_populates="messages")
+
+
+class Cart(Base):
+    __tablename__ = "carts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_carts_tenant_id"),
+        UniqueConstraint("tenant_id", "session_id", name="uq_carts_session"),
+        ForeignKeyConstraint(
+            ["tenant_id", "session_id"],
+            ["conversation_sessions.tenant_id", "conversation_sessions.id"],
+            ondelete="CASCADE",
+            name="fk_carts_tenant_session",
+        ),
+        CheckConstraint("version >= 1", name="ck_carts_version_positive"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    session_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    version: Mapped[int] = mapped_column(default=1, nullable=False)
+    __mapper_args__: ClassVar[dict[str, object]] = {
+        "version_id_col": version,
+        "version_id_generator": lambda current: (current or 0) + 1,
+    }
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    conversation: Mapped[ConversationSession] = relationship(back_populates="cart")
+    items: Mapped[list[CartItem]] = relationship(
+        back_populates="cart", cascade="all, delete-orphan"
+    )
+    mutations: Mapped[list[CartMutation]] = relationship(
+        back_populates="cart", cascade="all, delete-orphan"
+    )
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "cart_id"], ["carts.tenant_id", "carts.id"],
+            ondelete="CASCADE", name="fk_cart_items_tenant_cart",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id"], ["products.tenant_id", "products.id"],
+            ondelete="RESTRICT", name="fk_cart_items_tenant_product",
+        ),
+        CheckConstraint("quantity > 0", name="ck_cart_items_quantity_positive"),
+        CheckConstraint("unit_price >= 0", name="ck_cart_items_price_nonnegative"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    cart_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    product_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    product_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    quantity: Mapped[int] = mapped_column(nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    customizations: Mapped[dict[str, object]] = mapped_column(JSON, default=dict, nullable=False)
+    cart: Mapped[Cart] = relationship(back_populates="items")
+
+
+class CartMutation(Base):
+    __tablename__ = "cart_mutations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "cart_id"], ["carts.tenant_id", "carts.id"],
+            ondelete="CASCADE", name="fk_cart_mutations_tenant_cart",
+        ),
+        UniqueConstraint("tenant_id", "operation_key", name="uq_cart_operation_idempotency"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    cart_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    operation_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    cart: Mapped[Cart] = relationship(back_populates="mutations")

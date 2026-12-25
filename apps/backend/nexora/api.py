@@ -2,7 +2,7 @@
 
 import os
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
@@ -12,6 +12,14 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from apps.backend.nexora.application.conversations import (
+    CartIdempotencyConflict,
+    CartInputError,
+    ConversationInputError,
+    change_cart,
+    record_message,
+    start_or_resume_session,
+)
 from apps.backend.nexora.application.orders import (
     IdempotencyConflict,
     OrderInputError,
@@ -21,6 +29,8 @@ from apps.backend.nexora.application.orders import (
 from apps.backend.nexora.application.tenants import RegistrationConflict, register_tenant
 from apps.backend.nexora.infrastructure.database import get_session
 from apps.backend.nexora.infrastructure.models import (
+    Cart,
+    ConversationSession,
     Membership,
     OrderRecord,
     Product,
@@ -74,6 +84,24 @@ class OrderInput(BaseModel):
     lines: list[RequestedLineInput] = Field(min_length=1, max_length=100)
     delivery_fee: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+
+
+class ConversationStartInput(BaseModel):
+    channel: Literal["simulator", "web", "whatsapp"]
+    consumer_ref: str = Field(min_length=1, max_length=160)
+
+
+class ConversationMessageInput(BaseModel):
+    body: str = Field(min_length=1, max_length=4096)
+    provider_message_id: str | None = Field(default=None, min_length=1, max_length=160)
+
+
+class CartChangeInput(BaseModel):
+    operation_key: str = Field(min_length=1, max_length=128)
+    action: Literal["add", "set", "remove"]
+    product_id: UUID
+    quantity: int | None = Field(default=None, ge=0, le=1000)
+    customizations: dict[str, object] = Field(default_factory=dict)
 
 
 def current_user(credentials: BearerCredentials, session: DbSession) -> User:
@@ -152,6 +180,52 @@ def order_view(order: OrderRecord) -> dict[str, object]:
             }
             for line in order.lines
         ],
+    }
+
+
+def conversation_view(conversation: ConversationSession) -> dict[str, object]:
+    cart = conversation.cart
+    cart_data = None
+    if cart is not None:
+        lines = [
+            {
+                "id": item.id,
+                "product_id": item.product_id,
+                "product_name": item.product_name,
+                "quantity": item.quantity,
+                "unit_price": item.unit_price,
+                "customizations": item.customizations,
+            }
+            for item in cart.items
+        ]
+        cart_data = {
+            "id": cart.id,
+            "version": cart.version,
+            "items": lines,
+            "subtotal": sum(
+                (item.unit_price * item.quantity for item in cart.items), Decimal("0.00")
+            ),
+        }
+    return {
+        "id": conversation.id,
+        "tenant_id": conversation.tenant_id,
+        "channel": conversation.channel,
+        "consumer_ref": conversation.consumer_ref,
+        "status": conversation.status,
+        "state": conversation.state,
+        "human_mode": conversation.human_mode,
+        "version": conversation.version,
+        "messages": [
+            {
+                "id": message.id,
+                "direction": message.direction,
+                "body": message.body,
+                "provider_message_id": message.provider_message_id,
+                "created_at": message.created_at,
+            }
+            for message in conversation.messages
+        ],
+        "cart": cart_data,
     }
 
 
@@ -348,3 +422,154 @@ def get_order(
     if order is None:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
     return order_view(order)
+
+
+@app.post("/tenants/{tenant_id}/conversations", status_code=201, tags=["conversations"])
+def open_conversation(
+    tenant_id: UUID,
+    payload: ConversationStartInput,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(TenantRole.ADMIN, TenantRole.MANAGER, TenantRole.ATTENDANT)
+        ),
+    ],
+    session: DbSession,
+) -> dict[str, object]:
+    del tenant_id
+    try:
+        conversation = start_or_resume_session(
+            session,
+            tenant_id=membership.tenant_id,
+            channel=payload.channel,
+            consumer_ref=payload.consumer_ref,
+        )
+    except ConversationInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return conversation_view(conversation)
+
+
+@app.get("/tenants/{tenant_id}/conversations/{session_id}", tags=["conversations"])
+def get_conversation(
+    tenant_id: UUID,
+    session_id: UUID,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(
+                TenantRole.ADMIN,
+                TenantRole.MANAGER,
+                TenantRole.ATTENDANT,
+                TenantRole.ORDER_OPERATOR,
+                TenantRole.AUDITOR,
+            )
+        ),
+    ],
+    session: DbSession,
+) -> dict[str, object]:
+    del tenant_id
+    conversation = session.scalar(
+        select(ConversationSession)
+        .options(
+            selectinload(ConversationSession.messages),
+            selectinload(ConversationSession.cart).selectinload(Cart.items),
+        )
+        .where(
+            ConversationSession.id == session_id,
+            ConversationSession.tenant_id == membership.tenant_id,
+        )
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    return conversation_view(conversation)
+
+
+@app.post(
+    "/tenants/{tenant_id}/conversations/{session_id}/messages",
+    status_code=201,
+    tags=["conversations"],
+)
+def append_simulated_message(
+    tenant_id: UUID,
+    session_id: UUID,
+    payload: ConversationMessageInput,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(TenantRole.ADMIN, TenantRole.MANAGER, TenantRole.ATTENDANT)
+        ),
+    ],
+    session: DbSession,
+) -> dict[str, object]:
+    del tenant_id
+    try:
+        message, created = record_message(
+            session,
+            tenant_id=membership.tenant_id,
+            session_id=session_id,
+            direction="inbound",
+            body=payload.body,
+            provider_message_id=payload.provider_message_id,
+        )
+    except ConversationInputError as exc:
+        raise HTTPException(status_code=404, detail="Conversa ou mensagem não encontrada") from exc
+    return {
+        "id": message.id,
+        "session_id": message.session_id,
+        "direction": message.direction,
+        "body": message.body,
+        "created": created,
+    }
+
+
+@app.post("/tenants/{tenant_id}/conversations/{session_id}/cart", tags=["conversations"])
+def mutate_conversation_cart(
+    tenant_id: UUID,
+    session_id: UUID,
+    payload: CartChangeInput,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(
+                TenantRole.ADMIN,
+                TenantRole.MANAGER,
+                TenantRole.ATTENDANT,
+                TenantRole.ORDER_OPERATOR,
+            )
+        ),
+    ],
+    session: DbSession,
+) -> dict[str, object]:
+    del tenant_id
+    try:
+        cart = change_cart(
+            session,
+            tenant_id=membership.tenant_id,
+            session_id=session_id,
+            operation_key=payload.operation_key,
+            action=payload.action,
+            product_id=payload.product_id,
+            quantity=payload.quantity,
+            customizations=payload.customizations,
+        )
+    except CartIdempotencyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except CartInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "id": cart.id,
+        "session_id": cart.session_id,
+        "version": cart.version,
+        "subtotal": cart.subtotal,
+        "items": [
+            {
+                "id": item.id,
+                "product_id": item.product_id,
+                "product_name": item.product_name,
+                "quantity": item.quantity,
+                "unit_price": item.unit_price,
+                "customizations": item.customizations,
+            }
+            for item in cart.items
+        ],
+    }

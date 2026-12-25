@@ -15,8 +15,10 @@
 - [x] Catálogo e criação transacional de pedidos com snapshot, tenant-scoping e idempotência no núcleo.
 - [x] Registro de tenant/administrador, login com bearer token e autorização por membership/role.
 - [x] Rotas autenticadas de catálogo e pedido com testes negativos entre tenants.
+- [x] Sessões conversacionais persistentes, histórico deduplicado e carrinho com mutações idempotentes.
+- [x] Versionamento otimista e detecção de gravação concorrente no estado/carrinho.
 - [ ] Rate limiting, revogação de sessão, gestão de equipe/convites e RLS.
-- [ ] Conversas/sessões e carrinho duráveis; gestão de equipe; testes de concorrência PostgreSQL.
+- [ ] Expiração/retention de conversas; homologação de concorrência com PostgreSQL.
 
 ## Marcos posteriores
 

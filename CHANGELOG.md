@@ -9,6 +9,7 @@
 - Caso de uso transacional de pedido com snapshot de preço e idempotência.
 - Migração Alembic inicial e Compose para API/PostgreSQL.
 - Registro e login, tokens assinados, membership por papel e rotas autenticadas de catálogo/pedidos.
+- Sessões, mensagens e carrinhos persistentes com deduplicação e controle otimista de concorrência.
 - Cadastro público desligado por padrão e chave de sessão obrigatória.
 - Marca e design tokens iniciais, auditoria e roadmap documentados.
-- Quinze testes passam em SQLite; Ruff passa. Execução Docker/PostgreSQL e migration Alembic ainda pendentes.
+- Vinte testes passam em SQLite; Ruff passa. Execução Docker/PostgreSQL e migration Alembic ainda pendentes.

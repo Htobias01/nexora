@@ -9,6 +9,8 @@
 - Login responde com mensagem genérica para e-mail/senha incorretos.
 - Memberships associam usuário, estabelecimento e papel; handlers comerciais verificam membership a cada solicitação.
 - Pedidos consultam apenas tenant autorizado; relações e restrições de banco também impedem linhas cruzadas.
+- Sessões e mensagens são escopadas pelo tenant; o identificador de mensagem externa e a chave de mutação do carrinho são deduplicados.
+- Sessões/carrinhos usam versionamento otimista para detectar atualizações simultâneas.
 - Papéis: admin, manager, attendant, order_operator e auditor. Escrita de catálogo é restrita a admin/manager; leitura de pedidos inclui auditor.
 
 ## Limitações pendentes antes de exposição pública
@@ -17,6 +19,7 @@
 - Sessões são tokens assinados stateless; um token comprometido continua válido até expirar.
 - O cadastro público só deve ser ligado atrás de controles de abuso. O flag é apenas uma chave de ativação, não substitui rate limiting ou verificação de e-mail.
 - Não há middleware de tenant nem Row-Level Security PostgreSQL; cada handler precisa manter filtro e autorização explícitos.
+- `consumer_ref` e o conteúdo das mensagens podem conter dados pessoais. A tabela tem controle por tenant, mas criptografia de campos e política automatizada de retenção ainda não foram implementadas.
 - Ainda faltam teste de vulnerabilidades, CSRF para eventual autenticação via cookie, TLS/gateway e revisão especializada.
 - PostgreSQL, Alembic e Docker não foram homologados localmente neste ambiente.
 
