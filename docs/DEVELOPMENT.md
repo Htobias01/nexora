@@ -29,7 +29,7 @@ Em outro terminal, na raiz:
 
 ```powershell
 Set-Location apps/frontend
-npm install
+npm ci
 npm run dev
 ```
 

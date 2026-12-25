@@ -3,7 +3,7 @@
 Next.js App Router, React e TypeScript. O frontend encaminha chamadas `/api/backend/*` à API configurada em `NEXORA_API_URL` (padrão `http://127.0.0.1:8000`).
 
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
 
