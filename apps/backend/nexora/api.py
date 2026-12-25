@@ -1,11 +1,12 @@
 """API autenticada para cadastro, catálogo e pedidos."""
 
 import os
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
@@ -27,7 +28,7 @@ from apps.backend.nexora.application.orders import (
     create_order,
 )
 from apps.backend.nexora.application.tenants import RegistrationConflict, register_tenant
-from apps.backend.nexora.infrastructure.database import get_session
+from apps.backend.nexora.infrastructure.database import get_session, initialize_schema
 from apps.backend.nexora.infrastructure.models import (
     Cart,
     ConversationSession,
@@ -46,7 +47,15 @@ from apps.backend.nexora.security.auth import (
     verify_password,
 )
 
-app = FastAPI(title="NEXORA API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if os.getenv("NEXORA_AUTO_CREATE_SCHEMA", "false").casefold() == "true":
+        initialize_schema()
+    yield
+
+
+app = FastAPI(title="NEXORA API", version="0.1.0", lifespan=lifespan)
 bearer_scheme = HTTPBearer(auto_error=False)
 DbSession = Annotated[Session, Depends(get_session)]
 BearerCredentials = Annotated[
@@ -102,6 +111,9 @@ class CartChangeInput(BaseModel):
     product_id: UUID
     quantity: int | None = Field(default=None, ge=0, le=1000)
     customizations: dict[str, object] = Field(default_factory=dict)
+
+
+PageLimit = Annotated[int, Query(ge=1, le=100)]
 
 
 def current_user(credentials: BearerCredentials, session: DbSession) -> User:
@@ -424,6 +436,35 @@ def get_order(
     return order_view(order)
 
 
+@app.get("/tenants/{tenant_id}/orders", tags=["orders"])
+def list_orders(
+    tenant_id: UUID,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(
+                TenantRole.ADMIN,
+                TenantRole.MANAGER,
+                TenantRole.ATTENDANT,
+                TenantRole.ORDER_OPERATOR,
+                TenantRole.AUDITOR,
+            )
+        ),
+    ],
+    session: DbSession,
+    limit: PageLimit = 50,
+) -> list[dict[str, object]]:
+    del tenant_id
+    orders = session.scalars(
+        select(OrderRecord)
+        .options(selectinload(OrderRecord.lines))
+        .where(OrderRecord.tenant_id == membership.tenant_id)
+        .order_by(OrderRecord.created_at.desc(), OrderRecord.id)
+        .limit(limit)
+    ).all()
+    return [order_view(order) for order in orders]
+
+
 @app.post("/tenants/{tenant_id}/conversations", status_code=201, tags=["conversations"])
 def open_conversation(
     tenant_id: UUID,
@@ -482,6 +523,46 @@ def get_conversation(
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
     return conversation_view(conversation)
+
+
+@app.get("/tenants/{tenant_id}/conversations", tags=["conversations"])
+def list_conversations(
+    tenant_id: UUID,
+    membership: Annotated[
+        Membership,
+        Depends(
+            require_roles(
+                TenantRole.ADMIN,
+                TenantRole.MANAGER,
+                TenantRole.ATTENDANT,
+                TenantRole.ORDER_OPERATOR,
+                TenantRole.AUDITOR,
+            )
+        ),
+    ],
+    session: DbSession,
+    limit: PageLimit = 50,
+) -> list[dict[str, object]]:
+    del tenant_id
+    conversations = session.scalars(
+        select(ConversationSession)
+        .where(ConversationSession.tenant_id == membership.tenant_id)
+        .order_by(ConversationSession.last_activity_at.desc(), ConversationSession.id)
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": conversation.id,
+            "channel": conversation.channel,
+            "consumer_ref": conversation.consumer_ref,
+            "status": conversation.status,
+            "state": conversation.state,
+            "human_mode": conversation.human_mode,
+            "version": conversation.version,
+            "last_activity_at": conversation.last_activity_at,
+        }
+        for conversation in conversations
+    ]
 
 
 @app.post(

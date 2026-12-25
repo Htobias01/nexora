@@ -69,6 +69,9 @@ def test_register_catalog_and_order_are_scoped_to_membership(client: TestClient)
     order = order_response.json()
     assert order["subtotal"] == "15.00"
     assert order["total"] == "18.00"
+    order_list = client.get(f"/tenants/{tenant_id}/orders?limit=10", headers=headers)
+    assert order_list.status_code == 200
+    assert [item["id"] for item in order_list.json()] == [order["id"]]
 
     conversation_response = client.post(
         f"/tenants/{tenant_id}/conversations",
@@ -77,6 +80,9 @@ def test_register_catalog_and_order_are_scoped_to_membership(client: TestClient)
     )
     assert conversation_response.status_code == 201
     conversation_id = conversation_response.json()["id"]
+    conversations = client.get(f"/tenants/{tenant_id}/conversations", headers=headers)
+    assert conversations.status_code == 200
+    assert conversations.json()[0]["id"] == conversation_id
     message_response = client.post(
         f"/tenants/{tenant_id}/conversations/{conversation_id}/messages",
         headers=headers,

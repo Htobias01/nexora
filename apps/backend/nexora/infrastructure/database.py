@@ -28,6 +28,13 @@ def session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
+def initialize_schema() -> None:
+    """Create schema for explicit local development use, never as a migration substitute."""
+    from apps.backend.nexora.infrastructure.models import Base
+
+    Base.metadata.create_all(_engine)
+
+
 _engine = make_engine()
 _sessions = session_factory(_engine)
 

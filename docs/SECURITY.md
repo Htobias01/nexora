@@ -17,6 +17,7 @@
 
 - Não há rate limiting distribuído, proteção contra credential stuffing, MFA, recuperação de senha, revogação/logout, rotação automatizada de segredo nem gestão de convites/equipe.
 - Sessões são tokens assinados stateless; um token comprometido continua válido até expirar.
+- O painel web guarda o bearer token em `sessionStorage`, encerrando-o ao fechar a aba/sair; uma vulnerabilidade XSS ainda poderia ler o token. Migrar para cookie `HttpOnly` com CSRF adequado antes de operação pública.
 - O cadastro público só deve ser ligado atrás de controles de abuso. O flag é apenas uma chave de ativação, não substitui rate limiting ou verificação de e-mail.
 - Não há middleware de tenant nem Row-Level Security PostgreSQL; cada handler precisa manter filtro e autorização explícitos.
 - `consumer_ref` e o conteúdo das mensagens podem conter dados pessoais. A tabela tem controle por tenant, mas criptografia de campos e política automatizada de retenção ainda não foram implementadas.

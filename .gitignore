@@ -2,9 +2,14 @@
 .env.*
 !.env.example
 .venv/
+.tools/
 venv/
 __pycache__/
 *.py[cod]
+node_modules/
+*.tsbuildinfo
+.next/
+out/
 .pytest_cache/
 .pytest-tmp/
 .ruff_cache/

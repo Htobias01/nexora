@@ -20,6 +20,17 @@
 - [ ] Rate limiting, revogação de sessão, gestão de equipe/convites e RLS.
 - [ ] Expiração/retention de conversas; homologação de concorrência com PostgreSQL.
 
+## 2 — Interface e identidade visual (em andamento)
+
+- [x] Aplicação Next.js com login/cadastro integrados à API.
+- [x] Visão operacional ligada a catálogo, pedidos e conversas persistidos.
+- [x] Criação de produtos e pedidos pela interface, com chave de idempotência nos pedidos.
+- [x] Registro de mensagem simulada pela interface.
+- [x] Criação e retomada de conversas no simulador local.
+- [x] Ações da interface limitadas aos papéis autorizados pela API.
+- [ ] Validar instalação reproduzível, typecheck e build de produção.
+- [ ] Revisar fluxos completos no navegador e estados de erro/vazio.
+
 ## Marcos posteriores
 
-Interface e identidade visual; atendimento e simulador; adaptadores de IA; integrações oficiais Meta e Mercado Pago em sandbox; instalação local; cloud e HA somente após persistência e consistência homologadas. Provisionamento pago, ativação real de consumidores e alterações externas críticas exigem autorização explícita.
+Atendimento e simulador; adaptadores de IA; integrações oficiais Meta e Mercado Pago em sandbox; instalação local; cloud e HA somente após persistência e consistência homologadas. Provisionamento pago, ativação real de consumidores e alterações externas críticas exigem autorização explícita.
