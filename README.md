@@ -14,9 +14,9 @@ Versão inicial `0.1.0`. O diretório entregue para esta sessão estava vazio: s
 - `python -m pip install -e ".[dev]"`
 - `pytest`
 - `uvicorn apps.backend.nexora.api:app --reload`
-- Com Docker Compose disponível: copie `.env.example` para `.env`, troque a senha e rode `docker compose up --build`.
+- Com Docker Compose disponível: copie `.env.example` para `.env`, gere segredos aleatórios para `POSTGRES_PASSWORD` e `NEXORA_AUTH_SECRET`, e rode `docker compose up --build`.
 
-`GET /health` verifica o processo; `GET /health/ready` também consulta o banco. O esquema inicial está em SQLAlchemy e a migração em Alembic. Ainda não há rotas comerciais expostas: autenticação e autorização serão implementadas antes delas. Configurações locais ficam no `.env`, ignorado pelo Git.
+`GET /health` verifica o processo; `GET /health/ready` também consulta o banco. Para login, defina `NEXORA_AUTH_SECRET` com ao menos 32 bytes aleatórios. Cadastro público fica desligado por padrão; ative `NEXORA_ALLOW_SELF_SIGNUP=true` somente em ambiente controlado. Configurações locais ficam no `.env`, ignorado pelo Git.
 
 ## Marcos
 

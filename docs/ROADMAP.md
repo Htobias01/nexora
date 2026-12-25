@@ -13,8 +13,10 @@
 - [x] Modelos SQLAlchemy, migração Alembic inicial e Compose para PostgreSQL (execução pendente neste computador).
 - [x] Prontidão HTTP verifica conectividade ao banco.
 - [x] Catálogo e criação transacional de pedidos com snapshot, tenant-scoping e idempotência no núcleo.
-- [ ] Autenticação, RBAC e autorização HTTP multi-tenant.
-- [ ] Sessões e carrinho duráveis; endpoints comerciais autenticados.
+- [x] Registro de tenant/administrador, login com bearer token e autorização por membership/role.
+- [x] Rotas autenticadas de catálogo e pedido com testes negativos entre tenants.
+- [ ] Rate limiting, revogação de sessão, gestão de equipe/convites e RLS.
+- [ ] Conversas/sessões e carrinho duráveis; gestão de equipe; testes de concorrência PostgreSQL.
 
 ## Marcos posteriores
 

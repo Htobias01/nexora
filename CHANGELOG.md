@@ -8,5 +8,7 @@
 - Modelos SQLAlchemy para tenants, produtos, pedidos e itens, com restrições tenant-scoped.
 - Caso de uso transacional de pedido com snapshot de preço e idempotência.
 - Migração Alembic inicial e Compose para API/PostgreSQL.
+- Registro e login, tokens assinados, membership por papel e rotas autenticadas de catálogo/pedidos.
+- Cadastro público desligado por padrão e chave de sessão obrigatória.
 - Marca e design tokens iniciais, auditoria e roadmap documentados.
-- Dez testes passam em SQLite; Ruff passa. Execução Docker/PostgreSQL e migração Alembic ainda pendentes.
+- Quinze testes passam em SQLite; Ruff passa. Execução Docker/PostgreSQL e migration Alembic ainda pendentes.

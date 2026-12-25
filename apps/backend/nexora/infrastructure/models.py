@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Numeric,
+    PrimaryKeyConstraint,
     String,
     UniqueConstraint,
     Uuid,
@@ -38,6 +39,49 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     products: Mapped[list[Product]] = relationship(back_populates="tenant")
     orders: Mapped[list[OrderRecord]] = relationship(back_populates="tenant")
+    memberships: Mapped[list[Membership]] = relationship(back_populates="tenant")
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    is_platform_admin: Mapped[bool] = mapped_column(default=False, nullable=False)
+    active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    memberships: Mapped[list[Membership]] = relationship(back_populates="user")
+
+
+class TenantRole(StrEnum):
+    ADMIN = "admin"
+    MANAGER = "manager"
+    ATTENDANT = "attendant"
+    ORDER_OPERATOR = "order_operator"
+    AUDITOR = "auditor"
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    __table_args__ = (
+        PrimaryKeyConstraint("tenant_id", "user_id", name="pk_memberships"),
+        CheckConstraint(
+            "role IN ('admin', 'manager', 'attendant', 'order_operator', 'auditor')",
+            name="ck_memberships_role",
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    tenant: Mapped[Tenant] = relationship(back_populates="memberships")
+    user: Mapped[User] = relationship(back_populates="memberships")
 
 
 class Product(Base):

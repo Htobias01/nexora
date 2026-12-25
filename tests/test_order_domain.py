@@ -44,3 +44,17 @@ def test_readiness_endpoint_checks_database() -> None:
     response = TestClient(app).get("/health/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ready", "version": "0.1.0"}
+
+
+def test_public_signup_is_disabled_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("NEXORA_ALLOW_SELF_SIGNUP", raising=False)
+    response = TestClient(app).post(
+        "/auth/register",
+        json={
+            "business_name": "Loja Teste",
+            "slug": "loja-teste",
+            "email": "shop@example.com",
+            "password": "a-long-test-password-123",
+        },
+    )
+    assert response.status_code == 403
