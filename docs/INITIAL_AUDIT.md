@@ -17,3 +17,7 @@ Não havia conteúdo original para copiar ou criar backup. A fundação nova fic
 ## Limites deste marco
 
 A API contém apenas health check. O domínio inicial modela itens, moeda Decimal e criação de total em memória; não há persistência, autenticação, isolamento implementado, catálogo, pagamento nem integração. Esses recursos não devem ser tratados como prontos para operação comercial.
+
+## Continuação do trabalho
+
+O esquema SQLAlchemy e o caso de uso de criação de pedido foram adicionados depois desta auditoria inicial. Os testes exercitam SQLite em memória, snapshots de preço, unicidade/idempotência e bloqueio de referências entre tenants. O ambiente virtual criado no workspace recebeu SQLAlchemy e Ruff, mas as tentativas de instalar o conjunto inteiro ficaram incompletas; Docker e Alembic seguem sem validação de execução neste computador.

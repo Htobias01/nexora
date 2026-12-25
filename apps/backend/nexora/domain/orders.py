@@ -1,10 +1,9 @@
 """Regras puras de pedidos; sem dependência de canal, banco ou IA."""
 
 from dataclasses import dataclass, field
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
-
 
 CENT = Decimal("0.01")
 

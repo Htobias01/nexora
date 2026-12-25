@@ -38,3 +38,9 @@ def test_health_endpoint_reports_version() -> None:
     response = TestClient(app).get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "version": "0.1.0"}
+
+
+def test_readiness_endpoint_checks_database() -> None:
+    response = TestClient(app).get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "version": "0.1.0"}

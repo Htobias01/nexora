@@ -10,9 +10,11 @@
 ## 1 — Fundação
 
 - [x] Esqueleto API e regras monetárias iniciais.
-- [ ] PostgreSQL, SQLAlchemy e migrações executáveis.
-- [ ] Autenticação, RBAC e isolamento multi-tenant testado.
-- [ ] Catálogo, sessões duráveis, carrinho e pedidos idempotentes.
+- [x] Modelos SQLAlchemy, migração Alembic inicial e Compose para PostgreSQL (execução pendente neste computador).
+- [x] Prontidão HTTP verifica conectividade ao banco.
+- [x] Catálogo e criação transacional de pedidos com snapshot, tenant-scoping e idempotência no núcleo.
+- [ ] Autenticação, RBAC e autorização HTTP multi-tenant.
+- [ ] Sessões e carrinho duráveis; endpoints comerciais autenticados.
 
 ## Marcos posteriores
 
