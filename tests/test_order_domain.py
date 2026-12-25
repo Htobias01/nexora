@@ -2,7 +2,9 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
+from apps.backend.nexora.api import app
 from apps.backend.nexora.domain.orders import Order, OrderLine, money
 
 
@@ -30,3 +32,9 @@ def test_rejects_empty_order_and_non_positive_quantity() -> None:
 def test_money_rejects_nan() -> None:
     with pytest.raises(ValueError):
         money(Decimal("NaN"))
+
+
+def test_health_endpoint_reports_version() -> None:
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "0.1.0"}
